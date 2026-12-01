@@ -29,8 +29,13 @@ final class Prefs {
     int imgQuality() { return sp.getInt("imgq", 1); }
     void setImgQuality(int q) { sp.edit().putInt("imgq", q).apply(); }
 
-    int videoQuality() { return sp.getInt("vq", 0); }
-    void setVideoQuality(int q) { sp.edit().putInt("vq", q).apply(); }
+    int videoQuality() { return sp.getInt("vq2", 0); }
+    void setVideoQuality(int q) { sp.edit().putInt("vq2", q).apply(); }
+    boolean diag() { return sp.getBoolean("diag", false); }
+    void setDiag(boolean b) { sp.edit().putBoolean("diag", b).apply(); }
+    String crash() { return sp.getString("crash", ""); }
+    void clearCrash() { sp.edit().remove("crash").apply(); }
+
     boolean h264() { return sp.getBoolean("h264", true); }
     void setH264(boolean b) { sp.edit().putBoolean("h264", b).apply(); }
 

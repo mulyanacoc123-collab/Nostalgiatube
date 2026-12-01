@@ -85,6 +85,33 @@ public class MainActivity extends Activity {
         buildUi();
         if (p.apiKey().length() == 0) showSettings();
         load();
+        showCrash();
+    }
+
+    /** Menampilkan laporan error dari sesi sebelumnya (jika aplikasi sempat berhenti mendadak). */
+    private void showCrash() {
+        final String cr = p.crash();
+        if (cr.length() == 0) return;
+        p.clearCrash();
+        ScrollView sv = new ScrollView(this);
+        TextView t = new TextView(this);
+        t.setTextIsSelectable(true);
+        t.setTypeface(android.graphics.Typeface.MONOSPACE);
+        t.setTextSize(10);
+        t.setPadding(dp(12), dp(8), dp(12), dp(8));
+        t.setText(cr.length() > 3500 ? cr.substring(0, 3500) : cr);
+        sv.addView(t);
+        new AlertDialog.Builder(this)
+                .setTitle("Aplikasi sempat berhenti")
+                .setView(sv)
+                .setPositiveButton("Tutup", null)
+                .setNegativeButton("Bagikan", (d, w) -> {
+                    android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                    i.setType("text/plain");
+                    i.putExtra(android.content.Intent.EXTRA_TEXT, cr);
+                    startActivity(android.content.Intent.createChooser(i, null));
+                })
+                .show();
     }
 
     @Override protected void onResume() {
@@ -808,8 +835,8 @@ public class MainActivity extends Activity {
         vl.setPadding(0, dp(14), 0, 0);
         l.addView(vl);
         final RadioGroup vq = new RadioGroup(this);
-        String[] vn = {"Otomatis", "Maks. 360p", "Maks. 480p", "Maks. 720p"};
-        for (int i = 0; i < 4; i++) {
+        String[] vn = {"Otomatis", "144p", "240p", "360p", "480p", "720p"};
+        for (int i = 0; i < 6; i++) {
             RadioButton rb = new RadioButton(this);
             rb.setId(4000 + i);
             rb.setText(vn[i]);
@@ -821,6 +848,10 @@ public class MainActivity extends Activity {
         h264.setText("Paksa H.264 (dekode perangkat keras, lebih lancar di HP lama)");
         h264.setChecked(p.h264());
         l.addView(h264);
+        final CheckBox diag = new CheckBox(this);
+        diag.setText("Tampilkan info diagnosa pemutar (untuk melaporkan masalah)");
+        diag.setChecked(p.diag());
+        l.addView(diag);
 
         final CheckBox emb = new CheckBox(this);
         emb.setText("Pemutar embed (ringan, disarankan). Matikan untuk memakai halaman web YouTube.");
@@ -841,9 +872,10 @@ public class MainActivity extends Activity {
                     p.setRegion(r.length() == 2 ? r : "ID");
                     p.setEmbedFirst(emb.isChecked());
                     int vqi = vq.getCheckedRadioButtonId() - 4000;
-                    if (vqi < 0 || vqi > 3) vqi = p.videoQuality();
+                    if (vqi < 0 || vqi > 5) vqi = p.videoQuality();
                     p.setVideoQuality(vqi);
                     p.setH264(h264.isChecked());
+                    p.setDiag(diag.isChecked());
                     int cid = rg.getCheckedRadioButtonId();
                     int nm = cid >= 1000 ? cid - 1000 : mode;
                     boolean changed = nm != mode;

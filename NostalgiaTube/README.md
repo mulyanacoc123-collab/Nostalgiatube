@@ -1,4 +1,4 @@
-# NostalgiaTube v0.8
+# NostalgiaTube v0.9
 
 Klien YouTube untuk Android lama (minSdk 19 / KitKat, juga Nougat dst.), memakai YouTube Data API v3 (API key).
 Tanpa dependensi pihak ketiga, UI native (Java + View framework).
@@ -16,6 +16,12 @@ Tampilan (Pengaturan > Tampilan):
 ## API key
 console.cloud.google.com > buat project > aktifkan "YouTube Data API v3" > Credentials > Create API key.
 Isi di Pengaturan aplikasi. Kuota gratis 10.000 unit/hari: daftar populer = 1 unit, pencarian = ~101 unit.
+
+## Perubahan v0.9
+- Laporan error: bila aplikasi berhenti mendadak, saat dibuka lagi tampil jendela berisi jejak error (bisa difoto/dibagikan).
+- Kualitas video: Otomatis, 144p, 240p, 360p, 480p, 720p; berlaku untuk pemutar embed (upaya sebisanya, YouTube bisa mengabaikan) dan halaman web.
+- Opsi "info diagnosa pemutar": menampilkan status PLAY/PAUSE/BUFFER, kualitas aktual, dan versi WebView di pojok video.
+- Layar dijaga tetap menyala saat menonton.
 
 ## Perubahan v0.8
 - Pemutar embed (ringan) kini default dan diperbaiki: origin/Referer memakai identitas aplikasi (https://<package>), bukan www.youtube.com (penyebab error 152-4), dengan referrer policy strict-origin-when-cross-origin.

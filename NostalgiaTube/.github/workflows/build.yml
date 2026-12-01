@@ -19,5 +19,5 @@ jobs:
         run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: NostalgiaTube-v0.8-debug-apk
+          name: NostalgiaTube-v0.9-debug-apk
           path: app/build/outputs/apk/debug/*.apk

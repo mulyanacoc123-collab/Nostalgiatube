@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -54,6 +55,14 @@ public class PlayerActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile boolean ready;
     private boolean webMode, embedActive;
+
+    // info diagnosa pemutar (opsional)
+    private TextView diagTv;
+    private boolean diagOn, lastPaused, lastPausedKnown;
+    private final List<String> diagLines = new ArrayList<String>();
+    private final long diagT0 = System.currentTimeMillis();
+    private String curQ = "?";
+    private int nPause, nBuf;
     private View errOverlay;
     private TextView errMsg;
 
@@ -122,6 +131,7 @@ public class PlayerActivity extends Activity {
         super.onCreate(b);
         mode = Prefs.effectiveMode(this);
         U.setFonts(this, mode);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Intent in = getIntent();
         id = ex(in, "id"); title = ex(in, "title"); channel = ex(in, "channel");
         channelId = ex(in, "channelId"); desc = ex(in, "desc");
@@ -204,6 +214,20 @@ public class PlayerActivity extends Activity {
     private class Bridge {
         @JavascriptInterface public void ready() { PlayerActivity.this.ready = true; }
 
+        @JavascriptInterface public void state(final int s, final String q) {
+            if (!diagOn) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { diagState(s, q); }
+            });
+        }
+
+        @JavascriptInterface public void quality(final String q) {
+            if (!diagOn) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { curQ = q; diagRender(); }
+            });
+        }
+
         @JavascriptInterface public void shown() {
             runOnUiThread(new Runnable() {
                 @Override public void run() { if (wv != null) wv.setVisibility(View.VISIBLE); }
@@ -248,6 +272,18 @@ public class PlayerActivity extends Activity {
         o.setVisibility(View.GONE);
         errOverlay = o;
         f.addView(o, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        diagOn = new Prefs(this).diag();
+        if (diagOn) {
+            diagTv = U.tv(this, "", 10, Color.WHITE, false);
+            diagTv.setTypeface(Typeface.MONOSPACE);
+            diagTv.setBackgroundColor(0x99000000);
+            diagTv.setPadding(dp(4), dp(2), dp(4), dp(2));
+            f.addView(diagTv, new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.START));
+            String ua = wv.getSettings().getUserAgentString();
+            java.util.regex.Matcher mm = java.util.regex.Pattern.compile("Chrome/\\S+").matcher(ua == null ? "" : ua);
+            diagEvent("WebView " + (mm.find() ? mm.group() : "?"));
+        }
         return f;
     }
 
@@ -289,6 +325,12 @@ public class PlayerActivity extends Activity {
             return;
         }
         boolean paused = a[2].equals("1"), muted = a[3].equals("1");
+        if (diagOn && !embedActive && (!lastPausedKnown || paused != lastPaused)) {
+            lastPausedKnown = true;
+            lastPaused = paused;
+            if (paused) nPause++;
+            diagEvent(paused ? "PAUSED" : "PLAYING");
+        }
         boolean ok = dur > 0 && !Double.isInfinite(dur) && !Double.isNaN(dur);
         seek.setFrac(ok ? (float) (cur / dur) : 0f);
         if (mode == Prefs.RETRO2008) {
@@ -430,6 +472,31 @@ public class PlayerActivity extends Activity {
         return b;
     }
 
+    private void diagEvent(String s) {
+        if (!diagOn) return;
+        long t = (System.currentTimeMillis() - diagT0) / 1000;
+        diagLines.add(t + "s " + s);
+        while (diagLines.size() > 4) diagLines.remove(0);
+        diagRender();
+    }
+
+    private void diagState(int s, String q) {
+        if (q != null && q.length() > 0) curQ = q;
+        String n = s == 1 ? "PLAY" : s == 2 ? "PAUSE" : s == 3 ? "BUFFER" : s == 0 ? "END" : s == 5 ? "CUED" : s == -1 ? "UNSTARTED" : "?" + s;
+        if (s == 2) nPause++;
+        if (s == 3) nBuf++;
+        diagEvent(n);
+    }
+
+    private void diagRender() {
+        if (diagTv == null) return;
+        StringBuilder b = new StringBuilder();
+        b.append("q=").append(curQ).append(" pause=").append(nPause).append(" buf=").append(nBuf)
+                .append(embedActive ? " embed" : " web");
+        for (String l : diagLines) b.append('\n').append(l);
+        diagTv.setText(b.toString());
+    }
+
     private void playerError(int code) {
         if (isFinishing() || webMode) return;
         loadWebPlayer();
@@ -467,9 +534,11 @@ public class PlayerActivity extends Activity {
             + "if(!shown){shown=true;try{NT.shown();}catch(e){}}"
             + "var v=document.querySelector('video');"
             + "if(v&&!started&&v.readyState>1){started=true;if(v.paused){v.play();}}"
-            + "if(!qset&&'@Q@'!==''){var pl=document.getElementById('movie_player')||p;"
-            + "if(pl&&pl.setPlaybackQualityRange){pl.setPlaybackQualityRange('@Q@','@Q@');"
-            + "if(pl.setPlaybackQuality){pl.setPlaybackQuality('@Q@');}qset=true;}}"
+            + "var pl=document.getElementById('movie_player')||p;"
+            + "try{if('@Q@'!==''&&pl.getPlaybackQuality&&pl.getPlaybackQuality()!=='@Q@'){"
+            + "if(pl.setPlaybackQualityRange){pl.setPlaybackQualityRange('@Q@','@Q@');}"
+            + "if(pl.setPlaybackQuality){pl.setPlaybackQuality('@Q@');}}"
+            + "if(pl.getPlaybackQuality){NT.quality(pl.getPlaybackQuality());}}catch(e){}"
             + "}}catch(e){}}"
             + "fix();setInterval(fix,1000);})();";
 
@@ -481,7 +550,7 @@ public class PlayerActivity extends Activity {
             + "var pr=HTMLMediaElement.prototype;var c=pr.canPlayType;"
             + "pr.canPlayType=function(t){if(re.test(t))return '';return c.call(this,t);};})();";
 
-    private static final String[] QUALITY = {"", "medium", "large", "hd720"};
+    private static final String[] QUALITY = {"", "tiny", "small", "medium", "large", "hd720"};
 
     private static final String POLL_EMBED_JS =
             "(function(){var p=window.__pl;if(!p||!p.getPlayerState)return '';var s=p.getPlayerState();"
@@ -499,7 +568,7 @@ public class PlayerActivity extends Activity {
         Prefs pr = new Prefs(this);
         final boolean h264 = pr.h264();
         final String js = WEB_JS.replace("@HIDE@", controls != null ? "true" : "false")
-                .replace("@Q@", QUALITY[Math.max(0, Math.min(3, pr.videoQuality()))]);
+                .replace("@Q@", QUALITY[Math.max(0, Math.min(5, pr.videoQuality()))]);
         handler.removeCallbacksAndMessages(null);
         errOverlay.setVisibility(View.GONE);
         if (controls != null) controls.setVisibility(View.VISIBLE);
@@ -571,15 +640,22 @@ public class PlayerActivity extends Activity {
         // yang menyebabkan error 152-4), jadi origin diisi identitas aplikasi.
         final String origin = "https://" + getPackageName();
         final int ctl = controls != null ? 0 : 1;
+        Prefs ep = new Prefs(this);
+        final String qv = QUALITY[Math.max(0, Math.min(5, ep.videoQuality()))];
         String html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
                 + "<meta name='referrer' content='strict-origin-when-cross-origin'>"
                 + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"
                 + "#p{position:absolute;top:0;left:0;width:100%;height:100%}</style></head><body><div id='p'></div>"
                 + "<script src='https://www.youtube.com/iframe_api'></script>"
-                + "<script>function onYouTubeIframeAPIReady(){window.__pl=new YT.Player('p',{width:'100%',height:'100%',videoId:'" + id + "',"
+                + "<script>var Q='" + qv + "';function aq(p){if(!Q)return;try{if(p.setPlaybackQualityRange)p.setPlaybackQualityRange(Q,Q);}catch(e){}"
+                + "try{p.setPlaybackQuality(Q);}catch(e){}}"
+                + "function onYouTubeIframeAPIReady(){window.__pl=new YT.Player('p',{width:'100%',height:'100%',videoId:'" + id + "',"
                 + "playerVars:{autoplay:1,playsinline:1,rel:0,fs:0,controls:" + ctl + ",modestbranding:1,iv_load_policy:3,"
                 + "disablekb:1,origin:'" + origin + "',widget_referrer:'" + origin + "'},"
-                + "events:{onReady:function(){NT.ready()},onError:function(e){NT.error(e.data)}}});}</script>"
+                + "events:{onReady:function(e){aq(e.target);NT.ready()},onError:function(e){NT.error(e.data)},"
+                + "onStateChange:function(e){if(e.data===1){aq(e.target);}"
+                + "try{NT.state(e.data,e.target.getPlaybackQuality());}catch(x){}},"
+                + "onPlaybackQualityChange:function(e){try{NT.quality(e.data);}catch(x){}}}});}</script>"
                 + "</body></html>";
         wv.loadDataWithBaseURL(origin + "/", html, "text/html", "utf-8", null);
         handler.postDelayed(new Runnable() {
