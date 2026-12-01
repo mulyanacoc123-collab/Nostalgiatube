@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.nostalgiatube'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.nostalgiatube'
+        minSdk 19          // Android 4.4 KitKat
+        targetSdk 34
+        versionCode 8
+        versionName '0.8'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildTypes {
+        release { minifyEnabled false }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+// Tanpa dependensi sama sekali: hanya framework Android bawaan, supaya aman di KitKat.
