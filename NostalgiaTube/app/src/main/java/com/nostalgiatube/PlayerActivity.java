@@ -363,7 +363,7 @@ public class PlayerActivity extends Activity {
 
     private void togglePlay() {
         if (embedActive) pl("if(p.getPlayerState()===1)p.pauseVideo();else p.playVideo();");
-        else js("if(v.paused)v.play();else v.pause();");
+        else js("if(v.paused){window.__ntpause=0;v.play();}else{window.__ntpause=1;v.pause();}");
     }
 
     private void seekTo(float f) {
@@ -538,9 +538,13 @@ public class PlayerActivity extends Activity {
             + "isolate(p);"
             + "if(!shown){shown=true;try{NT.shown();}catch(e){}}"
             + "var v=document.querySelector('video');"
+            + "if(v&&!v.__ntl){v.__ntl=1;v.addEventListener('pause',function(){"
+            + "if(started&&!window.__ntpause&&!document.hidden&&!v.ended){setTimeout(function(){"
+            + "try{if(v.paused&&!window.__ntpause&&!document.hidden&&!v.ended)v.play();}catch(e){}},50);}});}"
             + "if(v&&!started&&v.readyState>1){started=true;if(v.paused){v.play();}}"
+            + "if(v&&started&&v.paused&&!window.__ntpause&&!document.hidden&&!v.ended&&v.readyState>1){try{v.play();}catch(e){}}"
             + "var pl=document.getElementById('movie_player')||p;"
-            + "try{if('@Q@'!==''&&pl.getPlaybackQuality&&pl.getPlaybackQuality()!=='@Q@'){"
+            + "try{if('@Q@'!==''&&pl.getPlaybackQuality&&pl.getPlaybackQuality()!=='@Q@'&&Date.now()-(window.__ntqt||0)>8000){window.__ntqt=Date.now();"
             + "if(pl.setPlaybackQualityRange){pl.setPlaybackQualityRange('@Q@','@Q@');}"
             + "if(pl.setPlaybackQuality){pl.setPlaybackQuality('@Q@');}}"
             + "if(pl.getPlaybackQuality){NT.quality(pl.getPlaybackQuality());}}catch(e){}"
