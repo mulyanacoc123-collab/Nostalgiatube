@@ -88,9 +88,28 @@ public class MainActivity extends Activity {
         showCrash();
     }
 
+    /** Memadatkan baris beruntun yang sama (mis. StackOverflowError) dan membatasi panjang agar aman dibagikan (batas Binder ~1MB). */
+    private static String compactTrace(String s) {
+        if (s == null || s.length() == 0) return "";
+        StringBuilder b = new StringBuilder();
+        String[] lines = s.split("\n");
+        String prev = null;
+        int n = 0;
+        for (String l : lines) {
+            if (l.equals(prev)) { n++; continue; }
+            if (n > 0) b.append("  ... baris di atas diulang ").append(n).append(" kali lagi\n");
+            n = 0;
+            prev = l;
+            b.append(l).append('\n');
+            if (b.length() > 20000) break;
+        }
+        if (n > 0) b.append("  ... baris di atas diulang ").append(n).append(" kali lagi\n");
+        return b.length() > 20000 ? b.substring(0, 20000) + "\n...(dipotong)" : b.toString();
+    }
+
     /** Menampilkan laporan error dari sesi sebelumnya (jika aplikasi sempat berhenti mendadak). */
     private void showCrash() {
-        final String cr = p.crash();
+        final String cr = compactTrace(p.crash());
         if (cr.length() == 0) return;
         p.clearCrash();
         ScrollView sv = new ScrollView(this);
