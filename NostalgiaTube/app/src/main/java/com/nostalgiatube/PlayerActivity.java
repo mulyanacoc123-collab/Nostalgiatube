@@ -371,9 +371,9 @@ public class PlayerActivity extends Activity {
     private void togglePlay() {
         if (embedActive) pl("if(p.getPlayerState()===1)p.pauseVideo();else p.playVideo();");
         else js("var m=document.getElementById('movie_player');"
-                + "if(m&&m.getPlayerState){if(m.getPlayerState()===1){window.__ntpause=1;m.pauseVideo();}"
+                + "if(m&&m.getPlayerState){if(m.getPlayerState()===1){window.__ntpause=1;window.__ntallow=1;m.pauseVideo();setTimeout(function(){window.__ntallow=0;},400);}"
                 + "else{window.__ntpause=0;m.playVideo();}}"
-                + "else if(v.paused){window.__ntpause=0;v.play();}else{window.__ntpause=1;v.pause();}");
+                + "else if(v.paused){window.__ntpause=0;v.play();}else{window.__ntpause=1;window.__ntallow=1;v.pause();setTimeout(function(){window.__ntallow=0;},400);}");
     }
 
     private void seekTo(float f) {
@@ -550,16 +550,21 @@ public class PlayerActivity extends Activity {
             + "isolate(p);"
             + "if(!shown){shown=true;try{NT.shown();}catch(e){}}"
             + "var v=document.querySelector('video');"
+            + "if(!window.__ntpw){window.__ntpw=1;var op=HTMLMediaElement.prototype.pause;"
+            + "HTMLMediaElement.prototype.pause=function(){"
+            + "if(window.__ntallow||this.ended||document.hidden){return op.apply(this,arguments);}"
+            + "window.__ntblk=(window.__ntblk||0)+1;"
+            + "if(@DIAG@&&window.__ntblk<=3){try{var st=((new Error()).stack||'').split('\\n').map(function(x){"
+            + "return x.trim().replace(/^at /,'').replace(/ ?\\(.*$/,'');});"
+            + "NT.log('BLOCK #'+window.__ntblk+' '+st.slice(6,10).join('<').slice(0,70));}catch(e){}}"
+            + "};}"
             + "if(v&&!v.__ntl){v.__ntl=1;if(@DIAG@){var lg=function(t){try{NT.log(t);}catch(e){}};"
             + "var ev=['pause','waiting','stalled','seeking','playing'];"
             + "for(var k=0;k<ev.length;k++){(function(n){v.addEventListener(n,function(){"
             + "var mp=document.getElementById('movie_player');"
             + "lg(n+' rs='+v.readyState+' st='+(mp&&mp.getPlayerState?mp.getPlayerState():'?')+' f='+(document.hasFocus()?1:0)"
             + "+(document.hidden?' HIDDEN':'')+(window.__ntpause?' user':''));});})(ev[k]);}"
-            + "if(!window.__ntpw){window.__ntpw=1;var op=HTMLMediaElement.prototype.pause;"
-            + "HTMLMediaElement.prototype.pause=function(){try{var st=((new Error()).stack||'').split('\\n');"
-            + "lg('pause() '+st.slice(2,6).map(function(x){return x.trim().replace(/^at /,'').replace(/ ?\\(.*$/,'');}).join('<').slice(0,70));"
-            + "}catch(e){}return op.apply(this,arguments);};}}}"
+            + "}}"
             + "var p0=document.getElementById('movie_player');"
             + "if(v&&!started&&v.readyState>1){started=true;try{if(p0&&p0.playVideo){if(p0.getPlayerState&&p0.getPlayerState()!==1)p0.playVideo();}"
             + "else if(v.paused){v.play();}}catch(e){}}"
