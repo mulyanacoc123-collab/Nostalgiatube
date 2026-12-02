@@ -16,6 +16,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write          # diperlukan untuk membuat Release
     defaults:
       run:
         working-directory: NostalgiaTube   # folder proyek Android (tempat settings.gradle berada)
@@ -34,10 +36,22 @@ jobs:
       - name: Build APK debug
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NostalgiaTube-debug-${{ github.run_number }}
-          path: '**/build/outputs/apk/debug/*.apk'
-          if-no-files-found: error
-          retention-days: 14
-          
+      - name: Siapkan file APK (nama berisi nomor versi)
+        id: apk
+        run: |
+          VER=$(grep -oE 'versionName[ =]+"[^"]+"' app/build.gradle | head -1 | grep -oE '[0-9][0-9.]*' || true)
+          if [ -z "$VER" ]; then VER="b${{ github.run_number }}"; fi
+          NAME="NostalgiaTube-v${VER}-debug.apk"
+          cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" "$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Publikasikan APK ke Releases (tag "latest", selalu diperbarui)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes --repo "${{ github.repository }}" || true
+          gh release create latest "${{ steps.apk.outputs.name }}" \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest \
+            --title "NostalgiaTube v${{ steps.apk.outputs.ver }} (build ${{ github.run_number }})" \
+            --notes "Build otomatis dari commit ${{ github.sha }}"
