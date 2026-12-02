@@ -30,7 +30,6 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -154,7 +153,7 @@ public class MainActivity extends Activity {
     }
 
     private int dp(float v) { return U.dp(this, v); }
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+    private void toast(String s) { SafeToast.show(this, s); }
 
     private LinearLayout vbox() {
         LinearLayout l = new LinearLayout(this);

@@ -32,7 +32,6 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -120,7 +119,7 @@ public class PlayerActivity extends Activity {
         if (channelId.length() > 0) ChannelActivity.open(this, channelId, channel, avatarUrl);
         else toast("Kanal tidak tersedia");
     }
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+    private void toast(String s) { SafeToast.show(this, s); }
 
     private LinearLayout vbox() {
         LinearLayout l = new LinearLayout(this);
@@ -536,12 +535,6 @@ public class PlayerActivity extends Activity {
             + "s.setProperty('contain','none','important');s.setProperty('perspective','none','important');"
             + "s.setProperty('will-change','auto','important');s.setProperty('overflow','visible','important');}"
             + "window.dispatchEvent(new Event('resize'));}"
-            + "var T=@T@;if(T>0){var d=window.devicePixelRatio||1,vw=window.innerWidth,vh=window.innerHeight,"
-            + "h=Math.max(40,T/d),w=h*16/9,sc=Math.min(vw/w,vh/h),q=p.style,key=w+'x'+h+'x'+vw+'x'+vh;"
-            + "q.setProperty('width',w+'px','important');q.setProperty('height',h+'px','important');"
-            + "q.setProperty('left',((vw-w*sc)/2)+'px','important');q.setProperty('top',((vh-h*sc)/2)+'px','important');"
-            + "q.setProperty('transform-origin','0 0','important');q.setProperty('transform','scale('+sc+')','important');"
-            + "if(window.__ntkey!==key){window.__ntkey=key;window.dispatchEvent(new Event('resize'));}}"
             + "isolate(p);"
             + "if(!shown){shown=true;try{NT.shown();}catch(e){}}"
             + "var v=document.querySelector('video');"
@@ -563,9 +556,14 @@ public class PlayerActivity extends Activity {
             + "pr.canPlayType=function(t){if(re.test(t))return '';return c.call(this,t);};})();";
 
     private static final String[] QUALITY = {"", "tiny", "small", "medium", "large", "hd720"};
+    private static final int[] QUALITY_PX = {0, 144, 240, 360, 480, 720};
 
-    /** Tinggi target (piksel perangkat) untuk membatasi kualitas otomatis lewat ukuran pemutar; 0 = tanpa batas. */
-    private static final int[] QH = {0, 144, 240, 360, 480, 0};
+    /** Menyimpan pilihan kualitas di penyimpanan pemutar YouTube agar dipakai sejak awal pemutaran. */
+    private static String qualityPrefJs(int px) {
+        if (px <= 0) return "";
+        return "try{var n=Date.now();localStorage.setItem('yt-player-quality',JSON.stringify({data:JSON.stringify("
+                + "{quality:" + px + ",previousQuality:" + px + "}),expiration:n+2592000000,creation:n}));}catch(e){}";
+    }
 
     private static final String POLL_EMBED_JS =
             "(function(){var p=window.__pl;if(!p||!p.getPlayerState)return '';var s=p.getPlayerState();"
@@ -582,9 +580,9 @@ public class PlayerActivity extends Activity {
         embedActive = false;
         Prefs pr = new Prefs(this);
         final boolean h264 = pr.h264();
+        final String qpref = qualityPrefJs(QUALITY_PX[Math.max(0, Math.min(5, pr.videoQuality()))]);
         final String js = WEB_JS.replace("@HIDE@", controls != null ? "true" : "false")
-                .replace("@Q@", QUALITY[Math.max(0, Math.min(5, pr.videoQuality()))])
-                .replace("@T@", String.valueOf(QH[Math.max(0, Math.min(5, pr.videoQuality()))]));
+                .replace("@Q@", QUALITY[Math.max(0, Math.min(5, pr.videoQuality()))]);
         handler.removeCallbacksAndMessages(null);
         errOverlay.setVisibility(View.GONE);
         if (controls != null) controls.setVisibility(View.VISIBLE);
@@ -601,6 +599,7 @@ public class PlayerActivity extends Activity {
 
             @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 if (h264) view.evaluateJavascript(H264_JS, null);
+                if (qpref.length() > 0) view.evaluateJavascript(qpref, null);
             }
 
             @Override public void onPageFinished(WebView view, String url) {
@@ -646,7 +645,8 @@ public class PlayerActivity extends Activity {
             }
         };
         wv.setWebChromeClient(chrome);
-        if (!(new Prefs(this).embedFirst() && embeddable)) {
+        if (!(new Prefs(this).embedFirst() && embeddable) || new Prefs(this).videoQuality() > 0) {
+            // Pemutar embed mengabaikan pilihan kualitas; bila user memilih resolusi, pakai mode web.
             loadWebPlayer();
             return;
         }
@@ -658,24 +658,18 @@ public class PlayerActivity extends Activity {
         final int ctl = controls != null ? 0 : 1;
         Prefs ep = new Prefs(this);
         final String qv = QUALITY[Math.max(0, Math.min(5, ep.videoQuality()))];
-        final int qh = QH[Math.max(0, Math.min(5, ep.videoQuality()))];
         String html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
                 + "<meta name='referrer' content='strict-origin-when-cross-origin'>"
                 + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"
                 + "#p{position:absolute;top:0;left:0;width:100%;height:100%}</style></head><body><div id='p'></div>"
                 + "<script src='https://www.youtube.com/iframe_api'></script>"
-                + "<script>var T=" + qh + ";function fit(){var e=document.getElementById('p');if(!e)return;"
-                + "if(!T){e.style.cssText='';return;}var d=window.devicePixelRatio||1,vw=window.innerWidth,vh=window.innerHeight,"
-                + "h=Math.max(40,T/d),w=h*16/9,s=Math.min(vw/w,vh/h);"
-                + "e.style.cssText='position:absolute;left:'+((vw-w*s)/2)+'px;top:'+((vh-h*s)/2)+'px;width:'+w+'px;height:'+h+'px;"
-                + "transform-origin:0 0;transform:scale('+s+')';}window.addEventListener('resize',fit);"
-                + "var Q='" + qv + "';function aq(p){if(!Q)return;try{if(p.setPlaybackQualityRange)p.setPlaybackQualityRange(Q,Q);}catch(e){}"
+                + "<script>var Q='" + qv + "';function aq(p){if(!Q)return;try{if(p.setPlaybackQualityRange)p.setPlaybackQualityRange(Q,Q);}catch(e){}"
                 + "try{p.setPlaybackQuality(Q);}catch(e){}}"
                 + "function onYouTubeIframeAPIReady(){window.__pl=new YT.Player('p',{width:'100%',height:'100%',videoId:'" + id + "',"
                 + "playerVars:{autoplay:1,playsinline:1,rel:0,fs:0,controls:" + ctl + ",modestbranding:1,iv_load_policy:3,"
                 + "disablekb:1,origin:'" + origin + "',widget_referrer:'" + origin + "'},"
-                + "events:{onReady:function(e){fit();aq(e.target);NT.ready()},onError:function(e){NT.error(e.data)},"
-                + "onStateChange:function(e){if(e.data===1){fit();aq(e.target);}"
+                + "events:{onReady:function(e){aq(e.target);NT.ready()},onError:function(e){NT.error(e.data)},"
+                + "onStateChange:function(e){if(e.data===1){aq(e.target);}"
                 + "try{NT.state(e.data,e.target.getPlaybackQuality());}catch(x){}},"
                 + "onPlaybackQualityChange:function(e){try{NT.quality(e.data);}catch(x){}}}});}</script>"
                 + "</body></html>";
