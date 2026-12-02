@@ -19,8 +19,8 @@ android {
         applicationId 'com.nostalgiatube'
         minSdk 19          // Android 4.4 KitKat
         targetSdk 34
-        versionCode 13
-        versionName '0.13'
+        versionCode 14
+        versionName '0.14'
     }
 
     compileOptions {
