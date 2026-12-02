@@ -226,6 +226,13 @@ public class PlayerActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void log(final String t) {
+            if (!diagOn) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { diagEvent(t); }
+            });
+        }
+
         @JavascriptInterface public void quality(final String q) {
             if (!diagOn) return;
             runOnUiThread(new Runnable() {
@@ -481,7 +488,7 @@ public class PlayerActivity extends Activity {
         if (!diagOn) return;
         long t = (System.currentTimeMillis() - diagT0) / 1000;
         diagLines.add(t + "s " + s);
-        while (diagLines.size() > 4) diagLines.remove(0);
+        while (diagLines.size() > 8) diagLines.remove(0);
         diagRender();
     }
 
@@ -538,13 +545,18 @@ public class PlayerActivity extends Activity {
             + "isolate(p);"
             + "if(!shown){shown=true;try{NT.shown();}catch(e){}}"
             + "var v=document.querySelector('video');"
-            + "if(v&&!v.__ntl){v.__ntl=1;v.addEventListener('pause',function(){"
-            + "if(started&&!window.__ntpause&&!document.hidden&&!v.ended){setTimeout(function(){"
-            + "try{if(v.paused&&!window.__ntpause&&!document.hidden&&!v.ended)v.play();}catch(e){}},50);}});}"
+            + "if(v&&!v.__ntl){v.__ntl=1;if(@DIAG@){var lg=function(t){try{NT.log(t);}catch(e){}};"
+            + "var ev=['pause','waiting','stalled','seeking','playing'];"
+            + "for(var k=0;k<ev.length;k++){(function(n){v.addEventListener(n,function(){"
+            + "lg(n+' rs='+v.readyState+(document.hidden?' HIDDEN':'')+(window.__ntpause?' user':''));});})(ev[k]);}"
+            + "if(!window.__ntpw){window.__ntpw=1;var op=HTMLMediaElement.prototype.pause;"
+            + "HTMLMediaElement.prototype.pause=function(){try{var st=((new Error()).stack||'').split('\\n');"
+            + "lg('pause() '+(st[2]||'').trim().slice(0,48));}catch(e){}return op.apply(this,arguments);};}}}"
             + "if(v&&!started&&v.readyState>1){started=true;if(v.paused){v.play();}}"
             + "if(v&&started&&v.paused&&!window.__ntpause&&!document.hidden&&!v.ended&&v.readyState>1){try{v.play();}catch(e){}}"
             + "var pl=document.getElementById('movie_player')||p;"
-            + "try{if('@Q@'!==''&&pl.getPlaybackQuality&&pl.getPlaybackQuality()!=='@Q@'&&Date.now()-(window.__ntqt||0)>8000){window.__ntqt=Date.now();"
+            + "try{if('@Q@'!==''&&pl.getPlaybackQuality&&pl.getPlaybackQuality()!=='@Q@'&&(window.__ntqn||0)<2&&Date.now()-(window.__ntqt||0)>6000){window.__ntqn=(window.__ntqn||0)+1;window.__ntqt=Date.now();"
+            + "if(@DIAG@){try{NT.log('setQ #'+window.__ntqn+' now='+pl.getPlaybackQuality());}catch(e){}}"
             + "if(pl.setPlaybackQualityRange){pl.setPlaybackQualityRange('@Q@','@Q@');}"
             + "if(pl.setPlaybackQuality){pl.setPlaybackQuality('@Q@');}}"
             + "if(pl.getPlaybackQuality){NT.quality(pl.getPlaybackQuality());}}catch(e){}"
@@ -586,7 +598,8 @@ public class PlayerActivity extends Activity {
         final boolean h264 = pr.h264();
         final String qpref = qualityPrefJs(QUALITY_PX[Math.max(0, Math.min(5, pr.videoQuality()))]);
         final String js = WEB_JS.replace("@HIDE@", controls != null ? "true" : "false")
-                .replace("@Q@", QUALITY[Math.max(0, Math.min(5, pr.videoQuality()))]);
+                .replace("@Q@", QUALITY[Math.max(0, Math.min(5, pr.videoQuality()))])
+                .replace("@DIAG@", diagOn ? "true" : "false");
         handler.removeCallbacksAndMessages(null);
         errOverlay.setVisibility(View.GONE);
         if (controls != null) controls.setVisibility(View.VISIBLE);
