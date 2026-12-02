@@ -20,7 +20,7 @@ android {
         minSdk 19          // Android 4.4 KitKat
         targetSdk 34
         versionCode 9
-        versionName '0.9'
+        versionName '0.10'
     }
 
     compileOptions {
